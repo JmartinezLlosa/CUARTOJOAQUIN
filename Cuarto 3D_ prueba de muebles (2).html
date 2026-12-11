@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cuarto 3D: prueba de muebles</title>
+<meta name="claude:search" content="Planificador 3D interactivo de un cuarto con forma de L y una zona de cocina elevada 5 cm. Se arrastran y giran una cama, un clóset y un escritorio para probar distribuciones, con avisos de choques y de la puerta del baño. Parecido a un simulador de decoración de interiores.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;600&display=swap">
+<style>
+:root{--bg:#edeee9;--panel:#f7f7f3;--ink:#1d2a2c;--mute:#5d6b6c;--line:#cfd3cc;--accent:#1b6b73;--bad:#b3392f;--ok:#2e7d4f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161c1d;--panel:#1f2728;--ink:#e6ebe9;--mute:#9aa9a9;--line:#334041;--accent:#5bc0c9;--bad:#ff7b6e;--ok:#6fd49a}}
+:root[data-theme="dark"]{--bg:#161c1d;--panel:#1f2728;--ink:#e6ebe9;--mute:#9aa9a9;--line:#334041;--accent:#5bc0c9;--bad:#ff7b6e;--ok:#6fd49a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Familjen Grotesk",system-ui,sans-serif}
+.app{display:grid;grid-template-columns:320px 1fr;height:100%}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:18px;overflow:auto}
+h1{font-size:20px;margin:0 0 4px;font-weight:600}
+h2{font-size:14px;margin:20px 0 8px;font-weight:600;color:var(--mute)}
+p.s{margin:0;color:var(--mute);font-size:13px}
+button{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:7px 10px;cursor:pointer;text-align:left}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.on{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.col{display:flex;flex-direction:column;gap:6px}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.item{display:flex;align-items:center;gap:10px}
+.sw{width:14px;height:14px;border-radius:3px;flex:none}
+.item small{display:block;color:var(--mute)}
+.rowi{display:flex;gap:8px;align-items:center}.rowi button{flex:1}.rowi input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+#st{margin-top:10px;font-size:13px;min-height:3.6em}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+.stage{position:relative;min-height:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.views{position:absolute;top:12px;right:12px;display:flex;gap:6px;background:var(--panel);padding:6px;border:1px solid var(--line);border-radius:8px}
+.leg{position:absolute;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media (max-width:760px){.app{grid-template-columns:1fr;grid-template-rows:56% 1fr}.stage{order:-1}aside{border-right:0;border-top:1px solid var(--line)}}
+#plano{position:fixed;inset:0;z-index:20;background:var(--bg);color:var(--ink);overflow:auto;padding:16px 18px}
+#plano[hidden]{display:none}
+#plano .ph{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#plano table{border-collapse:collapse;width:100%;max-width:760px;font-size:13px;margin-top:12px}
+#plano td,#plano th{border:1px solid var(--line);padding:5px 8px;text-align:left}
+@media print{.app{display:none}#plano{position:static;overflow:visible;padding:0;background:#fff;color:#000}#plano button{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <h1>Tu cuarto en 3D</h1>
+  <p class="s">Arrastra los muebles sobre el piso. Se pegan a las paredes y entre sí. Medidas en cm.</p>
+  <h2>Muebles</h2>
+  <div class="col" id="list"></div>
+  <div class="row" style="margin-top:8px"><button id="rot">Girar 90° (R)</button></div>
+  <div id="st"></div>
+  <h2>Configuraciones</h2>
+  <div class="col" id="presets"></div>
+  <div class="row" style="margin-top:10px"><button id="sv">Guardar esta configuración</button><button id="ld" style="display:none">Cargar la guardada</button></div>
+  <p class="s" id="sm" style="margin-top:6px"></p>
+  <textarea id="tx" readonly rows="7" aria-label="Medidas de la configuración guardada" style="width:100%;margin-top:6px;display:none;font:12px/1.4 monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px"></textarea>
+  <h2>Distancia mínima a la cocina</h2>
+  <input type="range" id="kb" min="0" max="150" step="10" value="80" style="width:100%"><p class="s" id="kv">80 cm</p>
+  <h2>Área libre de la puerta del baño</h2>
+  <input type="range" id="dd" min="0" max="80" step="10" value="0" style="width:100%"><p class="s" id="dv">0 cm</p>
+  <h2>Vista</h2>
+  <div class="row"><button id="wl">Muros bajos</button><button id="zn" class="on">Zonas de paso</button><button id="zr" class="on">Zonas del cuarto</button><button id="kgb" class="on">Barra y gabinetes</button><button id="pl">Planta técnica</button></div>
+</aside>
+<div class="stage">
+  <canvas id="cv"></canvas>
+  <div class="views"><button data-v="top">Planta</button><button data-v="iso">3D</button><button data-v="door">Desde la puerta</button></div>
+  <div class="leg"><span><i style="background:#d9b46a"></i>Cocina +5 cm</span><span><i style="background:#e6a23c"></i>Giro de puerta, entrada y distancia a la cocina</span><span><i style="background:#e0c36a"></i>Zona de paso</span><span><i style="background:#6fa8d6"></i>Ventana y cortina</span></div>
+</div>
+</div>
+<div id="plano" hidden><div class="ph"><h1>Planta técnica</h1><button id="plx">Cerrar</button></div><p class="s">Para guardarla como PDF usa el botón Export de arriba y elige PDF.</p><div id="pbody"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+// ---- Geometría del cuarto (cm). x → derecha, y → hacia abajo en el plano
+var FLOOR=[[0,0,87,75],[0,75,180,163],[180,75,574,437],[353,4,574,75]];
+var POLY=[[0,0],[87,0],[87,75],[353,75],[353,4],[574,4],[574,437],[180,437],[180,163],[0,163]];
+var KIT={x0:353,y0:4,x1:574,y1:75};
+var DD=0;
+var DOOR={x0:574,y0:292,x1:574,y1:372};
+var ENT={x0:0,y0:0,x1:87,y1:163};
+var CUR={x0:534,y0:4,x1:574,y1:292};
+var WALLS=[[0,0,87,0],[0,0,0,163],[0,163,180,163],[180,163,180,437],[180,437,574,437],[87,0,87,75],[87,75,353,75],[353,4,353,75],[353,4,574,4],[574,4,574,292],[574,372,574,437]];
+var SNX=[0,87,180,353,574],SNY=[0,4,75,163,437];
+
+var ITEMS=[
+ {id:'bed',name:'Cama',on:true,w:101,d:200,h:58,color:0xc79d6d,x:474,y:215.5,rot:270},
+ {id:'clo',name:'Clóset',on:true,cur:1,w:138,d:39,h:174,color:0x8a5a36,x:199.5,y:300,rot:90},
+ {id:'desk',name:'Escritorio',on:true,cur:1,w:80,d:50,h:75,color:0x4f7f9a,x:300,y:412,rot:180},
+ {id:'est',name:'Estante',on:true,cur:1,w:30,d:20,h:174,color:0xa67c52,x:380,y:427,rot:180},
+ {id:'sof',name:'Sillón de lectura',w:70,d:80,h:78,color:0x8c5e58,on:false,x:420,y:330,rot:0},
+ {id:'lamp',name:'Lámpara de pie',w:30,d:30,h:160,color:0xf3e3b0,on:false,x:472,y:330,rot:0},
+ {id:'fold',name:'Mesa abatible',w:80,d:40,h:75,color:0x9aa07a,on:false,cur:1,x:230,y:95,rot:0},
+ {id:'bench',name:'Banca o baúl',w:100,d:40,h:45,color:0x6f5a49,on:false,x:352,y:215.5,rot:90},
+ {id:'tab',name:'Mesa auxiliar',w:60,d:60,h:72,color:0xb89a6a,on:false,x:300,y:300,rot:0},
+ {id:'plant',name:'Planta grande',w:35,d:35,h:110,color:0x3f7a45,on:false,x:200,y:175,rot:0},
+ {id:'mat',name:'Tapete de ejercicio',w:180,d:60,h:1,color:0x5f8f8b,flat:true,on:false,x:290,y:200,rot:0},
+ {id:'rug',name:'Alfombra grande',w:200,d:140,h:1,color:0xb9a58c,flat:true,on:false,x:300,y:290,rot:0},
+ {id:'div',name:'Divisor de estantes abierto',w:117,d:39,h:120,color:0xa67c52,on:false,x:238.5,y:179.5,rot:0},
+ {id:'cort',name:'Cortina de lino divisoria',w:140,d:6,h:230,color:0xe9e2d3,on:false,x:250,y:163,rot:0},
+ {id:'bio',name:'Biombo plegable',w:150,d:6,h:170,color:0xc9b79c,on:false,x:255,y:331,rot:0},
+ {id:'com',name:'Cómoda abierta',w:144,d:49,h:75,color:0xcdb99a,on:false,x:349,y:240.5,rot:90}
+];
+var PRESETS=[
+ {n:'Tu configuración',p:[[374.5,337,180],[199.5,232,90],[205,348,90],[564,422,270],[493,397,180],[443,403,0],null,null,null,null,null,null,null,[379,219,180],null,[252,412.5,180]]},
+{n:'Cama con la cabecera a la pared derecha',p:[[474,215.5,270],[199.5,300,90],[300,412,180],[380,427,180]]},
+ {n:'Cama vertical al fondo',p:[[350.5,337,180],[199.5,269,90],[480,412,180],[190,354,90]]},
+ {n:'Cama horizontal contra el fondo',p:[[280,386.5,90],[199.5,230,90],[440,412,180],[190,145,90]]},
+ {n:'Cama a lo largo de la pared izquierda',p:[[230.5,265,0],[360,417.5,180],[480,412,180],[190,392,90]]},
+ {n:'Propuesta A: divisor de estantes',p:[[230.5,300,0],[369,417.5,180],[480,412,180],null,[495,235,270],[440,215,0],null,null,null,null,null,[360,270,0],[238.5,179.5,0],null]},
+ {n:'Propuesta B: cortina y banca',p:[[230.5,268,0],[369,417.5,180],[480,412,180],null,[495,235,270],[440,215,0],null,[230.5,388,0],null,null,[360,255,0],null,null,[250,163,0]]},
+ {n:'Propuesta C: biombo plegable',p:[[280,386.5,90],[199.5,230,90],[440,412,180],[190,145,90],[495,235,270],[440,215,0],null,null,null,null,null,[340,250,0],null,null,[255,331,0],null]},
+ {n:'Propuesta D: cómoda como límite',p:[[474,240.5,270],[199.5,300,90],[400,412,180],[190,408,90],null,null,null,null,[285,300,0],null,[290,215,0],null,null,null,null,[349,240.5,90]]},
+ {n:'Propuesta E: cortina lateral y rincón de estudio',p:[[350.5,337,180],[199.5,269,90],[205,397,90],[540,427,180],[495,235,270],[440,215,0],null,null,null,null,null,null,null,[297,367,90],null,null]},
+ {n:'Propuesta F: por zonas (a partir de E)',p:[[280,386.5,90],[199.5,259,90],[462,412,180],[395,427,180],[495,205,270],[362,205,0],null,null,[410,205,0],null,null,[410,225,0],null,null,null,null],z:[['Descanso',180,336,380,437,'#5b8fd0'],['Vestidor',180,170,279,336,'#7aa7dc'],['Estudio',380,336,502,437,'#4fa37a'],['Estar',345,165,534,295,'#d9a441'],['Paso',279,165,345,336,'#8a9a9c'],['',345,295,500,336,'#8a9a9c']]}
+];
+
+// ---- Escena
+var cv=document.getElementById('cv');
+var R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+var S=new THREE.Scene();
+var cam=new THREE.PerspectiveCamera(40,1,10,5000);
+var oc=new THREE.OrbitControls(cam,cv);
+oc.enableDamping=true;oc.maxPolarAngle=Math.PI/2.02;
+S.add(new THREE.HemisphereLight(0xffffff,0x8a8f88,0.85));
+var dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(300,700,200);S.add(dl);
+
+function M(c,o){return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.85},o||{}));}
+function box(w,h,d,mat){return new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);}
+
+// piso
+var sh=new THREE.Shape();POLY.forEach(function(p,i){i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1]);});
+var fg=new THREE.ShapeGeometry(sh);fg.rotateX(Math.PI/2);
+var floor=new THREE.Mesh(fg,M(0xd8d6cd,{side:THREE.DoubleSide}));floor.position.y=-.2;S.add(floor);
+var grid=new THREE.GridHelper(1000,100,0x000000,0x000000);grid.material.opacity=.06;grid.material.transparent=true;grid.position.set(287,0,218);S.add(grid);
+// cocina elevada
+var kit=box(KIT.x1-KIT.x0,5,KIT.y1-KIT.y0,M(0xd9b46a));
+kit.position.set((KIT.x0+KIT.x1)/2,2.5,(KIT.y0+KIT.y1)/2);S.add(kit);
+// barra y gabinetes de la cocina (152 de ancho; barra 78 de alto y 58 de fondo; gabinetes a 60 cm, 70 de alto y 37 de fondo)
+var kg=new THREE.Group();S.add(kg);
+(function(){
+  var X0=422,X1=574,W=152,Y0=4,B=5,cx=(X0+X1)/2,i,L=0xb8bbbc,WH=0xf4f4f1;
+  function bx(w,h,d,c,x,y,z){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c));m.position.set(x,y,z);kg.add(m);return m;}
+  bx(W,74,56,WH,cx,B+37,Y0+28);
+  bx(W,4,58,0x8d9094,cx,B+76,Y0+29);
+  for(i=1;i<5;i++)bx(.8,70,.8,L,X0+i*W/5,B+37,Y0+56.2);
+  bx(W,.8,.8,L,cx,B+72,Y0+56.2);
+  bx(46,.6,30,0x6a6f73,X1-52,B+78.3,Y0+30);
+  var tp=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,26,10),M(0xc9cdd0));tp.position.set(X1-52,B+91,Y0+8);kg.add(tp);
+  bx(W,60,1,0xe9e9e6,cx,B+108,Y0+.5);
+  var UB=B+138;
+  bx(96,70,37,WH,X0+104,UB+35,Y0+18.5);
+  for(i=1;i<3;i++)bx(.8,66,.8,L,X0+56+i*32,UB+35,Y0+37.2);
+  bx(56,38,37,WH,X0+28,UB+51,Y0+18.5);
+  bx(50,.8,.8,L,X0+28,UB+34,Y0+37.2);
+  bx(2,32,37,WH,X0+1,UB+16,Y0+18.5);bx(2,32,37,WH,X0+55,UB+16,Y0+18.5);
+  bx(52,32,1.2,0xdcdcd8,X0+28,UB+16,Y0+.8);bx(56,2,37,WH,X0+28,UB+1,Y0+18.5);
+})();
+document.getElementById('kgb').onclick=function(){this.classList.toggle('on');kg.visible=this.classList.contains('on');};
+// zona de giro de puerta
+var dz=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshBasicMaterial({color:0xe6a23c,transparent:true,opacity:.45}));
+dz.rotation.x=-Math.PI/2;dz.position.set(534,.6,332);S.add(dz);
+function updDoor(){DOOR.x0=574-DD;dz.visible=DD>0;dz.scale.set(Math.max(DD,1)/80,1,1);dz.position.x=574-DD/2;}
+updDoor();
+document.getElementById('dd').oninput=function(){DD=+this.value;document.getElementById('dv').textContent=DD+' cm';updDoor();refresh();};
+var ez=new THREE.Mesh(new THREE.PlaneGeometry(87,163),dz.material);ez.rotation.x=-Math.PI/2;ez.position.set(43.5,.6,81.5);S.add(ez);
+var KB=80;
+var kc=new THREE.Mesh(new THREE.PlaneGeometry(40,288),new THREE.MeshBasicMaterial({color:0x6fa8d6,transparent:true,opacity:.45,depthWrite:false}));kc.rotation.x=-Math.PI/2;kc.position.set(554,.7,148);S.add(kc);
+var kz=new THREE.Mesh(new THREE.PlaneGeometry(1,1),dz.material);kz.rotation.x=-Math.PI/2;S.add(kz);
+function kbRect(){return{x0:Math.max(180,353-KB),x1:574,y0:4,y1:75+KB};}
+function updKB(){var x0=kbRect().x0;kz.visible=KB>0;kz.scale.set(574-x0,KB||1,1);kz.position.set((x0+574)/2,.6,75+KB/2);}
+document.getElementById('kb').oninput=function(){KB=+this.value;document.getElementById('kv').textContent=KB+' cm';updKB();refresh();};
+// muros
+var wallG=new THREE.Group();S.add(wallG);
+var wallM=M(0xf1efe8,{transparent:true,opacity:.55});
+WALLS.forEach(function(w){
+  var dx=w[2]-w[0],dy=w[3]-w[1],L=Math.hypot(dx,dy)+10;
+  var m=box(dx?L:10,100,dy?L:10,wallM);
+  m.geometry.translate(0,50,0);
+  m.position.set((w[0]+w[2])/2,0,(w[1]+w[3])/2);wallG.add(m);
+});
+function setWalls(tall){wallG.children.forEach(function(m){m.scale.y=tall?2.5:.4;});}
+setWalls(false);
+
+// ---- Muebles
+var groups=[];
+function build(it){
+  var g=new THREE.Group(),mats=[];
+  function mm(c){var m=M(c);mats.push(m);return m;}
+  function add(mesh){mesh.userData.item=it;g.add(mesh);return mesh;}
+  function cyl(r1,r2,h,c,y){var m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,20),mm(c));m.userData.item=it;m.position.y=y;g.add(m);return m;}
+  function sph(r,x,y,c){var m=new THREE.Mesh(new THREE.SphereGeometry(r,14,12),mm(c));m.userData.item=it;m.position.set(x,y,0);g.add(m);return m;}
+  if(it.id==='bed'){
+    var f=add(box(it.w,24,it.d,mm(it.color)));f.position.y=12;
+    var t=add(box(it.w-6,34,it.d-8,mm(0xeeeae2)));t.position.set(0,41,4);
+    [-1,1].forEach(function(s){var p=add(box(36,8,24,mm(0xffffff)));p.position.set(s*(it.w/4+2),62,-it.d/2+22);});
+    var hb=add(box(it.w,36,6,mm(0x9c7549)));hb.position.set(0,18+12,-it.d/2+3);hb.scale.y=1.5;
+    zone(g,it.d-20,50,-(it.w/2+25),0);zone(g,it.d-20,50,it.w/2+25,0);
+  }else if(it.id==='clo'){
+    add(box(it.w,it.h,it.d,mm(it.color))).position.y=it.h/2;
+    var sw=it.w/3,LN=0x3b2a1c;
+    [-1,1].forEach(function(s){add(box(1.2,it.h-4,1,mm(LN))).position.set(s*it.w/6,it.h/2,it.d/2+.5);});
+    [-1,0,1].forEach(function(s){var c=s*sw,hy=s===0?100:64,mid=s===0;
+      [-3.5,3.5].forEach(function(dx){add(box(1.4,15,2,mm(0xc8ccd0))).position.set(c+dx,hy,it.d/2+1);});
+      add(box(1,mid?it.h-49:it.h-4,1,mm(LN))).position.set(c,mid?(47+it.h-2)/2:it.h/2,it.d/2+.5);});
+    [47,36].forEach(function(y){add(box(sw-4,1,1,mm(LN))).position.set(0,y,it.d/2+.5);});
+    zone(g,it.w,40,0,it.d/2+20,true);
+  }else if(it.id==='sof'){
+    add(box(it.w,40,it.d,mm(it.color))).position.y=20;
+    add(box(it.w,44,16,mm(it.color))).position.set(0,52,-it.d/2+8);
+    [-1,1].forEach(function(s){add(box(12,22,it.d-16,mm(0x6e4540))).position.set(s*(it.w/2-6),51,8);});
+    add(box(it.w-24,10,it.d-24,mm(0xc59a8f))).position.set(0,45,8);
+    zone(g,it.w,60,0,it.d/2+30,true);
+  }else if(it.id==='lamp'){
+    cyl(12,12,3,0x2b2b2b,1.5);cyl(1.5,1.5,it.h-20,0x2b2b2b,(it.h-20)/2);cyl(11,14,24,it.color,it.h-12);
+  }else if(it.id==='plant'){
+    cyl(14,11,30,0x9a5b3c,15);sph(20,0,58,it.color);sph(16,6,86,0x4f8f55);sph(12,-6,102,it.color);
+  }else if(it.id==='bench'){
+    add(box(it.w,35,it.d,mm(it.color))).position.y=17.5;
+    add(box(it.w-4,10,it.d-4,mm(0xd9cdb8))).position.y=40;
+    zone(g,it.w,50,0,it.d/2+25,true);
+  }else if(it.id==='div'){
+    var n3=3,mw=it.w/3,i,k;
+    for(i=0;i<=n3;i++){add(box(2,it.h,it.d,mm(it.color))).position.set(-it.w/2+i*mw,it.h/2,0);}
+    for(i=0;i<=4;i++){add(box(it.w,2,it.d,mm(it.color))).position.set(0,i===0?1:(i===4?it.h-1:i*it.h/4),0);}
+    for(i=0;i<4;i++){for(k=0;k<3;k++){add(box(8+((i+k)%3)*3,14+((i*2+k)%3)*3,it.d-14,mm([0x8b3a3a,0x2f5d7a,0x6b7f3a,0xc4a05a][(i+k)%4]))).position.set(-it.w/2+k*mw+mw/2,i*it.h/4+10,0);}}
+    zone(g,it.w,50,0,it.d/2+25,true);
+  }else if(it.id==='bio'){
+    [-1,0,1].forEach(function(s,idx){add(box(48,it.h,2.5,mm(it.color))).position.set(s*50,it.h/2,idx%2?-2:2);});
+  }else if(it.id==='com'){
+    var t2=1.8,i,k,x2,bw2,bh2,cols=[0xb98b5e,0x6f8f87,0xc9a35a,0x8b5a5a],tops=[25,50,75],wx=it.w/2,sw2=it.w-t2;
+    // un solo lateral (lado de la cama, local -x). Lado de la pared (local +x): listones de apoyo. Sin fondo ni repisa baja.
+    add(box(t2,it.h,it.d,mm(it.color))).position.set(-wx+t2/2,it.h/2,0);
+    tops.forEach(function(tp){
+      add(box(sw2,t2,it.d,mm(it.color))).position.set(-wx+t2+sw2/2,tp-t2/2,0);
+      add(box(3,2,it.d,mm(0xb89a6a))).position.set(wx-1.5,tp-t2-1,0);});
+    for(i=0;i<2;i++){x2=-wx+t2+5;
+      for(k=0;k<30;k++){bw2=i===1?6+((k*3)%5):24+((i+k)%3)*6;bh2=i===1?16+((k*2)%3)*2:14+((k+i)%3)*2;
+        if(x2+bw2>wx-8)break;
+        add(box(bw2,bh2,i===1?it.d-14:it.d-16,mm(cols[(i+k)%4]))).position.set(x2+bw2/2,tops[i]+bh2/2,2);x2+=bw2+(i===1?1:8);}}
+    zone(g,it.w,50,0,it.d/2+25,true);
+  }else if(it.id==='cort'){
+    var cm=M(it.color,{transparent:true,opacity:.7});mats.push(cm);
+    add(box(it.w,it.h,3,cm)).position.y=it.h/2;
+    add(box(it.w,2,5,mm(0x555555))).position.y=it.h;
+  }else if(it.id==='mat'||it.id==='rug'){
+    add(box(it.w,1,it.d,mm(it.color))).position.y=.5;
+  }else if(it.id==='est'){
+    var wd=2,t=2,i,k,x,bw,bh;
+    [-1,1].forEach(function(s){add(box(wd,it.h,it.d,mm(it.color))).position.set(s*(it.w/2-wd/2),it.h/2,0);});
+    add(box(it.w,it.h,1.5,mm(0x5a4632))).position.set(0,it.h/2,-it.d/2+.75);
+    for(i=0;i<=6;i++){add(box(it.w-2*wd,t,it.d-2,mm(it.color))).position.set(0,i===0?t/2:(i===6?it.h-t/2:i*(it.h/6)),.5);}
+    for(i=0;i<6;i++){x=-it.w/2+wd+1;for(k=0;k<6&&x<it.w/2-wd-5;k++){bw=3+((i*5+k*3)%4);bh=18+((i+k*2)%4)*3;
+      add(box(bw,bh,it.d-12,mm([0x8b3a3a,0x2f5d7a,0x6b7f3a,0xc4a05a][(i+k)%4]))).position.set(x+bw/2,i*(it.h/6)+t+bh/2,.5);x+=bw+.5;}}
+    zone(g,it.w,60,0,it.d/2+30,true);
+  }else{
+    var top=add(box(it.w,4,it.d,mm(it.color)));top.position.y=it.h-2;
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(s){var l=add(box(4,it.h-4,4,mm(0x2c3a42)));l.position.set(s[0]*(it.w/2-4),(it.h-4)/2,s[1]*(it.d/2-4));});
+    zone(g,it.w,65,0,it.d/2+32,true);
+  }
+  g.userData.mats=mats;it.g=g;S.add(g);groups.push(g);
+}
+function zone(g,a,b,px,pz,flat){
+  var w=flat?a:b,d=flat?b:a;
+  var m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshBasicMaterial({color:0xe0c36a,transparent:true,opacity:.4,depthWrite:false}));
+  m.rotation.x=-Math.PI/2;m.position.set(px,.5,pz);m.userData.zone=1;g.add(m);
+}
+function fp(it){var s=it.rot%180!==0;return{w:s?it.d:it.w,d:s?it.w:it.d};}
+function rect(it){var f=fp(it);return{x0:it.x-f.w/2,x1:it.x+f.w/2,y0:it.y-f.d/2,y1:it.y+f.d/2};}
+function place(it){it.g.position.set(it.x,0,it.y);it.g.rotation.y=it.rot*Math.PI/180;}
+function ovl(a,b){return a.x0<b.x1-.5&&a.x1>b.x0+.5&&a.y0<b.y1-.5&&a.y1>b.y0+.5;}
+function inFloor(px,py){return FLOOR.some(function(r){return px>=r[0]-.6&&px<=r[2]+.6&&py>=r[1]-.6&&py<=r[3]+.6;});}
+function problems(it){
+  var r=rect(it),out=[],ok=true,x,y;
+  for(x=r.x0;ok&&x<=r.x1+.1;x+=Math.max(5,(r.x1-r.x0)/12))for(y=r.y0;y<=r.y1+.1;y+=Math.max(5,(r.y1-r.y0)/12)){if(!inFloor(Math.min(x,r.x1),Math.min(y,r.y1))){ok=false;break;}}
+  if(!ok)out.push('sale del cuarto');
+  if(ovl(r,KIT))out.push('invade la cocina');
+  else if(KB>0&&!it.flat&&ovl(r,kbRect()))out.push('queda muy cerca de la cocina');
+  if(!it.flat&&ovl(r,DOOR))out.push('bloquea la puerta del baño');
+  if(!it.flat&&ovl(r,ENT))out.push('obstruye la entrada');
+  if(it.cur&&ovl(r,CUR))out.push('tapa la ventana y la cortina');
+  if(!it.flat)ITEMS.forEach(function(o){if(o!==it&&o.on&&!o.flat&&ovl(r,rect(o)))out.push('choca con '+o.name.toLowerCase());});
+  return out;
+}
+function refresh(){
+  ITEMS.forEach(function(it){
+    place(it);it.g.visible=!!it.on;var bad=it.on&&problems(it).length>0;
+    it.g.userData.mats.forEach(function(m){m.emissive.setHex(bad?0x7a1810:(it===sel?0x16424a:0));});
+  });
+  status();
+}
+
+// ---- Interfaz
+var sel=ITEMS[0],list=document.getElementById('list'),st=document.getElementById('st');
+ITEMS.forEach(function(it){
+  build(it);
+  var cb=document.createElement('input');cb.type='checkbox';cb.checked=!!it.on;cb.id='c-'+it.id;cb.setAttribute('aria-label','Mostrar '+it.name);
+  cb.onchange=function(){it.on=cb.checked;if(it.on)sel=it;else if(sel===it)sel=ITEMS.filter(function(o){return o.on;})[0]||it;refresh();};
+  var b=document.createElement('button');b.className='item';b.id='b-'+it.id;
+  b.innerHTML='<span class="sw" style="background:#'+it.color.toString(16).padStart(6,'0')+'"></span><span>'+it.name+'<small>'+it.w+' × '+it.d+' × '+it.h+' cm</small></span>';
+  b.onclick=function(){if(!it.on){it.on=true;cb.checked=true;}sel=it;refresh();};
+  if(it.id==='sof'){var hh=document.createElement('p');hh.className='s';hh.style.marginTop='10px';hh.textContent='Ideas opcionales: marca las que quieras ver';list.appendChild(hh);}
+  var row=document.createElement('div');row.className='rowi';if(it.id==='plant')row.style.display='none';row.appendChild(cb);row.appendChild(b);list.appendChild(row);
+});
+function status(){
+  ITEMS.forEach(function(i){document.getElementById('b-'+i.id).classList.toggle('on',i===sel);});
+  var p=problems(sel),r=rect(sel);
+  var dl=Math.round(r.x0),dr=Math.round(574-r.x1),dt=Math.round(r.y0),db=Math.round(437-r.y1);
+  st.innerHTML=(p.length?'<span class="bad">'+sel.name+': '+p.join(', ')+'.</span>':'<span class="ok">'+sel.name+': cabe sin problemas.</span>')+
+  '<br>Bordes a x '+Math.round(r.x0)+'–'+Math.round(r.x1)+', y '+Math.round(r.y0)+'–'+Math.round(r.y1)+' cm.';
+}
+document.getElementById('rot').onclick=rotSel;
+function rotSel(){sel.rot=(sel.rot+90)%360;refresh();}
+addEventListener('keydown',function(e){if(e.key==='r'||e.key==='R')rotSel();});
+var pb=document.getElementById('presets');
+PRESETS.forEach(function(pr){
+  var b=document.createElement('button');b.textContent=pr.n;
+  b.onclick=function(){ITEMS.forEach(function(it,i){if(!pr.p[i]){it.on=false;document.getElementById('c-'+it.id).checked=false;return;}it.on=true;document.getElementById('c-'+it.id).checked=true;it.x=pr.p[i][0];it.y=pr.p[i][1];it.rot=pr.p[i][2];});setZones(pr.z);refresh();};
+  pb.appendChild(b);
+});
+var wl=document.getElementById('wl'),tall=false;
+wl.onclick=function(){tall=!tall;setWalls(tall);wl.textContent=tall?'Muros altos':'Muros bajos';};
+var zn=document.getElementById('zn');
+zn.onclick=function(){zn.classList.toggle('on');var v=zn.classList.contains('on');groups.forEach(function(g){g.children.forEach(function(c){if(c.userData.zone)c.visible=v;});});};
+
+// zonas del cuarto (etiquetas sobre el piso)
+var zg=new THREE.Group();S.add(zg);
+var curZ=null;
+function setZones(list){curZ=list||null;
+  while(zg.children.length){var c=zg.children[0];zg.remove(c);c.geometry.dispose();c.material.map.dispose();c.material.dispose();}
+  (list||[]).forEach(function(z){
+    var w=z[3]-z[1],h=z[4]-z[2],sc=256/Math.max(w,h);
+    var c2=document.createElement('canvas');c2.width=Math.max(8,Math.round(w*sc));c2.height=Math.max(8,Math.round(h*sc));
+    var x=c2.getContext('2d');x.fillStyle=z[5];x.globalAlpha=.3;x.fillRect(0,0,c2.width,c2.height);
+    x.globalAlpha=.9;x.strokeStyle=z[5];x.lineWidth=3;x.strokeRect(1.5,1.5,c2.width-3,c2.height-3);
+    if(z[0]){x.globalAlpha=1;x.fillStyle='#16282b';x.textAlign='center';x.textBaseline='middle';x.font='600 '+Math.min(c2.width*.2,c2.height*.2,34)+'px sans-serif';x.fillText(z[0],c2.width/2,c2.height/2,c2.width-8);}
+    var m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c2),transparent:true,depthWrite:false}));
+    m.rotation.x=-Math.PI/2;m.position.set((z[1]+z[3])/2,.35,(z[2]+z[4])/2);zg.add(m);
+  });
+}
+document.getElementById('zr').onclick=function(){this.classList.toggle('on');zg.visible=this.classList.contains('on');};
+
+// guardar configuración propia
+var KEY='cuarto3d_v1';
+function dump(){return ITEMS.filter(function(it){return it.on;}).map(function(it){var r=rect(it);return it.name+': x '+Math.round(r.x0)+'–'+Math.round(r.x1)+', y '+Math.round(r.y0)+'–'+Math.round(r.y1)+' (giro '+it.rot+'°)';}).join('\n');}
+function applySaved(d){d.items.forEach(function(s){var it=ITEMS.filter(function(o){return o.id===s.id;})[0];if(!it)return;it.on=s.on;it.x=s.x;it.y=s.y;it.rot=s.rot;document.getElementById('c-'+it.id).checked=s.on;});setZones(d.z);sel=ITEMS.filter(function(o){return o.on;})[0]||ITEMS[0];refresh();}
+function loadSaved(){try{var raw=localStorage.getItem(KEY);if(!raw)return false;applySaved(JSON.parse(raw));return true;}catch(e){return false;}}
+var sm=document.getElementById('sm'),tx=document.getElementById('tx'),ld=document.getElementById('ld');
+try{if(localStorage.getItem(KEY))ld.style.display='';}catch(e){}
+document.getElementById('sv').onclick=function(){
+  var d={items:ITEMS.map(function(it){return{id:it.id,on:!!it.on,x:it.x,y:it.y,rot:it.rot};}),z:curZ},ok=true;
+  try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){ok=false;}
+  sm.textContent=ok?'Guardada en este navegador. Se abrirá así la próxima vez.':'No pude guardar en este navegador, pero aquí están las medidas para copiarlas.';
+  tx.style.display='block';tx.value=dump();ld.style.display=ok?'':'none';
+};
+ld.onclick=function(){loadSaved();};
+
+// planta técnica (se dibuja con la distribución actual)
+function drawPlan(){
+  var W=574,H=437,m=44,s='',pts=POLY.map(function(p){return p.join(',');}).join(' ');
+  function r(x0,y0,x1,y1,fill,stroke,ex){return '<rect x="'+x0+'" y="'+y0+'" width="'+(x1-x0)+'" height="'+(y1-y0)+'" fill="'+fill+'" stroke="'+stroke+'" '+(ex||'')+'/>';}
+  function t(x,y,txt,sz,rot){var a=' x="'+x+'" y="'+y+'" font-size="'+sz+'" text-anchor="middle"'+(rot?' transform="rotate(-90 '+x+' '+y+')"':'');return '<text'+a+' fill="#fff" stroke="#fff" stroke-width="2.5" stroke-linejoin="round">'+txt+'</text><text'+a+' fill="#1d2a2c">'+txt+'</text>';}
+  s+='<polygon points="'+pts+'" fill="#f4f1ea" stroke="#1d2a2c" stroke-width="3"/>';
+  s+=r(KIT.x0,KIT.y0,KIT.x1,KIT.y1,'#ead9b0','#a88f4f','stroke-width="1"');
+  s+=r(422,4,574,62,'#cfd2d4','#6b7073','stroke-width="1"')+r(422,4,574,41,'none','#6b7073','stroke-dasharray="4 3"');
+  s+=t(498,14,'Gabinetes sup. 152×37×70 (a 60 cm de la barra)',6.5)+t(498,52,'Barra 152×58×78',8)+t(387,40,'Cocina +5 cm',8);
+  s+=r(CUR.x0,75,CUR.x1,292,'#cfe3f5','#6fa8d6','stroke-dasharray="4 3" fill-opacity=".6"')+t(554,183,'Ventana y cortina',8,1);
+  s+=r(571,292,577,372,'#fff','#1d2a2c')+t(590,332,'Puerta del baño 80',8,1);
+  if(DD>0)s+=r(DOOR.x0,DOOR.y0,574,372,'#e6a23c','none','fill-opacity=".3"');
+  s+=t(43,85,'Entrada',8)+t(43,-10,'87',8)+t(-14,82,'163',8,1)+t(90,178,'180',8)+t(287,H+26,'574 cm',9)+t(W+28,218,'437 cm',9,1);
+  ITEMS.forEach(function(it){
+    if(!it.on)return;
+    var q=rect(it),fl=it.flat,col='#'+('000000'+it.color.toString(16)).slice(-6),cx=(q.x0+q.x1)/2,cy=(q.y0+q.y1)/2;
+    s+=r(q.x0,q.y0,q.x1,q.y1,col,'#1d2a2c','fill-opacity="'+(fl?.35:.8)+'" stroke-width="1.2"');
+    if(!fl&&it.id!=='lamp'){
+      var f={0:[0,1],90:[1,0],180:[0,-1],270:[-1,0]}[it.rot],v=it.id==='bed'?[-f[0],-f[1]]:f,mx=cx+v[0]*(q.x1-q.x0)/2,my=cy+v[1]*(q.y1-q.y0)/2;
+      s+=(v[0]?'<line x1="'+mx+'" y1="'+q.y0+'" x2="'+mx+'" y2="'+q.y1+'"':'<line x1="'+q.x0+'" y1="'+my+'" x2="'+q.x1+'" y2="'+my+'"')+' stroke="#000" stroke-width="3"/>';
+    }
+    s+=t(cx,cy-1,it.name,8)+t(cx,cy+8,it.w+'×'+it.d+(fl?'':'×'+it.h),7);
+  });
+  var svg='<svg viewBox="'+(-m)+' '+(-m)+' '+(W+2*m)+' '+(H+2*m)+'" style="width:100%;max-width:760px;background:#fff;border:1px solid #cfd3cc" font-family="sans-serif">'+s+'</svg>';
+  var rows=ITEMS.filter(function(it){return it.on;}).map(function(it){var q=rect(it);return '<tr><td>'+it.name+'</td><td>'+it.w+' × '+it.d+(it.flat?'':' × '+it.h)+'</td><td>x '+Math.round(q.x0)+'–'+Math.round(q.x1)+', y '+Math.round(q.y0)+'–'+Math.round(q.y1)+'</td><td>'+it.rot+'°</td></tr>';});
+  rows.push('<tr><td>Barra de cocina</td><td>152 × 58 × 78</td><td>x 422–574, y 4–62</td><td>fija</td></tr>','<tr><td>Gabinetes superiores</td><td>152 × 37 × 70 (a 60 cm sobre la barra)</td><td>x 422–574, y 4–41</td><td>fija</td></tr>');
+  document.getElementById('pbody').innerHTML=svg+'<p class="s" style="margin-top:8px">Medidas en cm: ancho × fondo × alto. Origen en la esquina superior izquierda del cuarto. La línea gruesa marca el frente de cada mueble y, en la cama, la cabecera.</p><table><tr><th>Mueble</th><th>Medidas</th><th>Posición</th><th>Giro</th></tr>'+rows.join('')+'</table>';
+}
+document.getElementById('pl').onclick=function(){drawPlan();document.getElementById('plano').hidden=false;};
+document.getElementById('plx').onclick=function(){document.getElementById('plano').hidden=true;};
+
+// vistas
+var C=new THREE.Vector3(287,0,218);
+function view(v){
+  if(v==='top'){cam.position.set(287,880,222);oc.target.copy(C);}
+  else if(v==='iso'){cam.position.set(780,640,760);oc.target.copy(C);}
+  else{cam.position.set(470,150,330);oc.target.set(330,60,210);}
+  oc.update();
+}
+document.querySelectorAll('[data-v]').forEach(function(b){b.onclick=function(){view(b.dataset.v);};});
+
+// ---- Arrastre
+var ray=new THREE.Raycaster(),ptr=new THREE.Vector2(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),drag=null;
+function hitFloor(e){
+  var b=cv.getBoundingClientRect();ptr.set((e.clientX-b.left)/b.width*2-1,-((e.clientY-b.top)/b.height)*2+1);
+  ray.setFromCamera(ptr,cam);var v=new THREE.Vector3();return ray.ray.intersectPlane(plane,v)?v:null;
+}
+cv.addEventListener('pointerdown',function(e){
+  var b=cv.getBoundingClientRect();ptr.set((e.clientX-b.left)/b.width*2-1,-((e.clientY-b.top)/b.height)*2+1);
+  ray.setFromCamera(ptr,cam);
+  var hits=ray.intersectObjects(groups,true).filter(function(h){return h.object.userData.item&&h.object.userData.item.on;});
+  if(!hits.length)return;
+  var it=hits[0].object.userData.item;sel=it;
+  var p=hitFloor(e);if(!p)return;
+  drag={it:it,dx:it.x-p.x,dy:it.y-p.z};oc.enabled=false;cv.setPointerCapture(e.pointerId);refresh();
+});
+cv.addEventListener('pointermove',function(e){
+  if(!drag)return;var p=hitFloor(e);if(!p)return;
+  var it=drag.it;it.x=p.x+drag.dx;it.y=p.z+drag.dy;
+  var f=fp(it),xs=SNX.slice(),ys=SNY.slice();
+  ITEMS.forEach(function(o){if(o!==it&&o.on&&!o.flat){var r=rect(o);xs.push(r.x0,r.x1);ys.push(r.y0,r.y1);}});
+  function snap(c,half,lines){var best=null,bd=9;lines.forEach(function(l){[[l+half,0],[l-half,0]].forEach(function(t){var d=Math.abs(t[0]-c);if(d<bd){bd=d;best=t[0];}});});return best===null?Math.round(c):best;}
+  it.x=snap(it.x,f.w/2,xs);it.y=snap(it.y,f.d/2,ys);
+  refresh();
+});
+function end(){drag=null;oc.enabled=true;}
+cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+
+// ---- Render
+function size(){var b=cv.parentElement.getBoundingClientRect();R.setSize(b.width,b.height,false);cam.aspect=b.width/b.height;cam.updateProjectionMatrix();}
+new ResizeObserver(size).observe(cv.parentElement);size();
+view('iso');updKB();if(!loadSaved())document.querySelectorAll('#presets button')[0].click();
+(function loop(){requestAnimationFrame(loop);oc.update();R.render(S,cam);})();
+})();
+</script>
+</body>
+</html>
